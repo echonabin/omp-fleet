@@ -132,6 +132,53 @@ curl http://localhost:9876/brain/summary
 3. SSH key configured in `~/.ssh/config`
 4. Queen auto-routes tasks via `SshRpcClient`
 
+## Device Provisioning
+
+New devices are automatically detected and provisioned. The queen runs a 7-step
+checklist on first contact:
+
+| Step | Description | Interactive |
+|---|---|---|
+| `ssh_connectivity` | Verify SSH connection | No |
+| `ssh_key_auth` | Set up passwordless key-based auth | **Yes** (password once) |
+| `install_omp` | Ensure omp binary is installed | No |
+| `sync_omp_config` | Copy omp config to remote device | No |
+| `install_gh` | Install GitHub CLI | No |
+| `install_basics` | Install python3, rsync, git | No |
+| `verify_all` | Health check — collect all versions | No |
+
+### Dashboard device management
+
+Open `http://localhost:9876` → **Devices** panel:
+
+- **+ Add Device**: enter name, SSH host, port, max sessions
+- **Provision**: runs the full 7-step checklist on a new device
+- **Resync**: re-runs provisioning on an already-configured device
+- Each device card shows status (`new` / `provisioning` / `ready` / `error`),
+  installed app versions, SSH key auth status, and omp config sync status
+
+### Passwordless cross-device SSH
+
+The swarm generates an Ed25519 key at `~/.ssh/omp-fleet/swarm_key` and copies
+it to each remote device via `ssh-copy-id`. The user enters the remote password
+once — after that, all communication is key-based. This enables workers to
+communicate directly without the queen if needed.
+
+### Adding a device programmatically
+
+```bash
+# Register a new device
+curl -X POST http://localhost:9876/api/devices/add \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"raspberry-pi","ssh_host":"pi@192.168.1.200","max_sessions":2}'
+
+# Trigger provisioning
+curl -X POST http://localhost:9876/api/devices/raspberry-pi/sync
+
+# Check status
+curl http://localhost:9876/api/devices/raspberry-pi
+```
+
 ## Development
 
 ```bash
