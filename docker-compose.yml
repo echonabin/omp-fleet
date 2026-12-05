@@ -1,0 +1,37 @@
+services:
+  # Queen — runs the omp-fleet MCP server and colony brain HTTP API.
+  queen:
+    build: .
+    image: omp-fleet:latest
+    ports:
+      - "9876:9876"
+    volumes:
+      - ./fleet.yaml:/app/fleet.yaml
+      - ./sessions:/tmp/omp-fleet-sessions
+      - ./swarm.db:/tmp/omp-fleet/swarm.db
+    environment:
+      - OMP_FLEET_DB_PATH=/tmp/omp-fleet/swarm.db
+    networks:
+      - swarm
+    restart: unless-stopped
+
+  # Worker template — run omp in RPC mode against the queen's brain.
+  # Uncomment and duplicate for each worker, on this host or a remote machine.
+  # For remote machines, build the image (`docker build -t omp-fleet-worker .`),
+  # push it, and point `brain_url` at the queen.
+  #
+  # worker:
+  #   image: omp-fleet-worker
+  #   command: omp --mode rpc --session-dir /tmp/omp-fleet-sessions/worker
+  #   volumes:
+  #     - ./sessions:/tmp/omp-fleet-sessions
+  #   environment:
+  #     - OMP_FLEET_BRAIN_URL=http://queen:9876
+  #   depends_on:
+  #     - queen
+  #   networks:
+  #     - swarm
+
+networks:
+  swarm:
+    driver: bridge

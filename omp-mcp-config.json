@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "omp-fleet": {
+      "command": "python3",
+      "args": ["-m", "omp_fleet", "--config", "/tmp/omp-fleet/fleet.yaml"],
+      "cwd": "/tmp/omp-fleet/src",
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    }
+  }
+}

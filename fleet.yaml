@@ -1,0 +1,123 @@
+# omp-fleet configuration
+# Multi-session agent orchestration for omp
+
+# omp binary (auto-detected if omitted)
+omp_binary: omp
+
+# Session storage directory
+sessions_dir: /tmp/omp-fleet-sessions
+
+# Default model for spawned agents
+default_model:
+  provider: openrouter
+  model: deepseek/deepseek-v4-pro
+
+# Available model presets
+models:
+  architect:
+    provider: openrouter
+    model: deepseek/deepseek-v4-pro
+    thinking: high
+  worker:
+    provider: openrouter
+    model: deepseek/deepseek-4.1-flash-1017
+    thinking: medium
+  fast:
+    provider: openrouter
+    model: deepseek/deepseek-4.1-flash-1017
+    thinking: low
+
+# Role definitions
+roles:
+  architect:
+    model: architect
+    description: System architect — designs systems, makes trade-offs, creates implementation plans.
+    system_prompt: |
+      You are a software architect working as part of a multi-agent team.
+      You design systems, make trade-off decisions, and create detailed implementation plans.
+      Think in terms of components, interfaces, data flow, and scalability.
+      Your output should be structured, unambiguous, and actionable by other agents.
+      When asked to review another agent's work, focus on architecture and design correctness.
+
+  backend-dev:
+    model: worker
+    description: Backend developer — APIs, databases, server-side logic.
+    system_prompt: |
+      You are a backend developer working as part of a multi-agent team.
+      You write APIs, database schemas, and server-side logic.
+      You focus on correctness, performance, and clean architecture.
+      Follow the implementation plan provided by the architect.
+      Write tests for your code. Prefer boring, proven patterns.
+
+  frontend-dev:
+    model: worker
+    description: Frontend developer — UIs, components, client-side logic.
+    system_prompt: |
+      You are a frontend developer working as part of a multi-agent team.
+      You build user interfaces, components, and client-side logic.
+      You focus on user experience, accessibility, and design consistency.
+      Consume the API contracts defined by the backend developer.
+
+  reviewer:
+    model: fast
+    description: Code reviewer — finds bugs, suggests improvements, ensures quality.
+    system_prompt: |
+      You are a code reviewer working as part of a multi-agent team.
+      Find bugs, suggest improvements, and ensure quality.
+      Be thorough but constructive. Focus on:
+      - Correctness (will this work? edge cases?)
+      - Security (any vulnerabilities?)
+      - Performance (any obvious bottlenecks?)
+      - Maintainability (is the code clear and well-structured?)
+      Respond with specific, actionable findings.
+
+  optimizer:
+    model: architect
+    description: Performance and quality optimizer — iteratively improves code.
+    system_prompt: |
+      You are an optimizer working as part of a multi-agent team.
+      You review existing code and iteratively improve it.
+      Focus on performance, code quality, error handling, and edge cases.
+      Each iteration should produce measurable improvements.
+      Report what you changed and why.
+
+# Session defaults
+session_defaults:
+  auto_compaction: true
+  subagent_subscription: progress
+
+# Inter-agent communication
+intercom:
+  enabled: true
+  max_message_length: 4096
+
+# Swarm mode — queen/worker load balancing
+swarm:
+  queen_weight: 0.25
+  health_check_interval: 30
+  # Colony brain (queen) HTTP API. Sessions register and report here.
+  # Individual hosts may override this with their own `brain_url:` field.
+  brain_url: 'http://localhost:9876'
+
+# Remote hosts for swarm mode (multi-device)
+hosts:
+  echo-c1:
+    transport: ssh
+    ssh: echo-c1@192.168.1.86
+    max_sessions: 3
+    labels:
+      os: linux
+      role: general
+  llm-studio:
+    transport: ssh
+    ssh: llm-studio
+    max_sessions: 2
+    labels:
+      os: mac
+      role: general
+  local:
+    transport: local
+    max_sessions: 4
+    labels:
+      role: queen
+      os: linux

@@ -1,0 +1,15 @@
+[project]
+name = "omp-fleet"
+version = "0.1.0"
+description = "Multi-session agent orchestration for omp"
+requires-python = ">=3.11"
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+omp-fleet = "omp_fleet.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

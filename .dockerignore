@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# VCS
+.git/
+.gitignore
+
+# Tests and docs
+tests/
+README.md
+
+# Local state / secrets
+*.db
+*.db-journal
+sessions/
+.env
+.env.example
+omp-mcp-config.json
+*.log

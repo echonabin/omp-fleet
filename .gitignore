@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual env
+venv/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# omp-fleet
+*.db
+*.db-journal
+/tmp/omp-fleet-sessions/
+.env
+*.log
+
+# Docker
+.docker/
+
+# Secrets
+*_key
+*.pem
