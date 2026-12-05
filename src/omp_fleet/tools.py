@@ -208,10 +208,12 @@ BRAIN_GOAL_SCHEMA = {
 BRAIN_CONTEXT_SCHEMA = {
     "type": "object",
     "properties": {
-        "action": {"type": "string", "enum": ["get", "set"], "description": "Action to perform (default: get)"},
+        "action": {"type": "string", "enum": ["get", "set", "search"], "description": "Action to perform (default: get)"},
         "agent_name": {"type": "string", "description": "Agent whose context to read or write"},
         "key": {"type": "string", "description": "Context key to set (action=set)"},
         "value": {"description": "Context value to store; objects/arrays are JSON-encoded (action=set)"},
+        "query": {"type": "string", "description": "Semantic query text for memories (action=search)"},
+        "limit": {"type": "integer", "description": "Max memories to return (action=search, default 10)"},
     },
     "required": ["action", "agent_name"],
 }
@@ -355,9 +357,10 @@ def register_all_tools(server, fleet: FleetManager) -> None:
 
     server.register_tool(ToolDef(
         name="fleet_brain_context",
-        description="Read or write an agent's key/value context in the shared brain. "
-                    "action=get returns the agent's context dict; action=set upserts "
-                    "one key/value pair.",
+        description="Read or write an agent's key/value context in the shared brain, "
+                    "or semantically search its stored memories. action=get returns "
+                    "the agent's context dict; action=set upserts one key/value pair; "
+                    "action=search returns memories ranked by similarity to query.",
         input_schema=BRAIN_CONTEXT_SCHEMA,
         handler=lambda args, rid: _brain_context(fleet, args),
     ))
@@ -732,6 +735,17 @@ async def _brain_context(fleet: FleetManager, args: dict[str, Any]) -> dict[str,
             return {"error": "'key' is required when action='set'"}
         brain.set_context(agent_name, key, args.get("value"))
         return {"ok": True}
+
+    if action == "search":
+        query = args.get("query")
+        if not query:
+            return {"error": "'query' is required when action='search'"}
+        limit = args.get("limit", 10)
+        try:
+            memories = brain.recall(agent_name, query, limit=int(limit))
+        except (RuntimeError, ValueError) as exc:
+            return {"error": str(exc)}
+        return {"memories": memories, "count": len(memories)}
 
     return {"error": f"Unknown action '{action}'"}
 

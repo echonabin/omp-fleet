@@ -4,7 +4,7 @@ WORKDIR /app
 
 # Install dependencies first so this layer caches when only source changes.
 COPY pyproject.toml .
-RUN pip install --no-cache-dir pyyaml
+RUN pip install --no-cache-dir pyyaml sqlite-vec
 
 # Install the omp-fleet package itself (src layout).
 COPY src/ src/

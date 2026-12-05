@@ -5,7 +5,7 @@
 omp_binary: omp
 
 # Session storage directory
-sessions_dir: /tmp/omp-fleet-sessions
+sessions_dir: /home/echonabin/dev/omp-fleet-sessions
 
 # Default model for spawned agents
 default_model:

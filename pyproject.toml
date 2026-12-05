@@ -5,6 +5,7 @@ description = "Multi-session agent orchestration for omp"
 requires-python = ">=3.11"
 dependencies = [
     "pyyaml>=6.0",
+    "sqlite-vec>=0.1",
 ]
 
 [project.scripts]

@@ -314,6 +314,8 @@ class DashboardServer:
             brain = self._brain_or_error(handler)
             if brain is not None:
                 self._send_json(handler, 200, brain.get_empire_summary())
+        elif path == "/brain/search":
+            self._handle_brain_search(handler, parse_qs(parsed.query))
         elif path == "/healthz":
             self._send(handler, 200, "text/plain; charset=utf-8", b"ok")
         else:
@@ -336,6 +338,28 @@ class DashboardServer:
             self._send_json(handler, 404, {"error": f"unknown agent: {agent_name}"})
             return
         self._send_json(handler, 200, context)
+
+    def _handle_brain_search(
+        self,
+        handler: BaseHTTPRequestHandler,
+        query: dict[str, list[str]],
+    ) -> None:
+        agent_name = (query.get("agent") or [""])[0]
+        text = (query.get("query") or [""])[0]
+        if not agent_name or not text:
+            self._send_json(handler, 400, {"error": "agent and query are required"})
+            return
+        brain = self._brain_or_error(handler)
+        if brain is None:
+            return
+        limit = _int_arg(query, "limit", 10)
+        try:
+            memories = brain.recall(agent_name, text, limit=limit)
+        except Exception:  # noqa: BLE001
+            logger.debug("Brain recall failed for %s", agent_name, exc_info=True)
+            self._send_json(handler, 500, {"error": "search failed"})
+            return
+        self._send_json(handler, 200, {"memories": memories, "count": len(memories)})
 
     def _handle_post(self, handler: BaseHTTPRequestHandler) -> None:
         parsed = urlparse(handler.path)
