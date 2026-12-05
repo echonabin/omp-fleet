@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # A host that has not been seen for longer than this is flagged in the UI.
 STALE_AFTER_SECONDS = 300.0
 
-_DASHBOARD_HTML = """<!DOCTYPE html>
+_DASHBOARD_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -52,33 +52,22 @@ _DASHBOARD_HTML = """<!DOCTYPE html>
     font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   header {
-    display: flex;
-    align-items: baseline;
-    gap: 16px;
-    padding: 16px 24px;
-    border-bottom: 1px solid var(--border);
-    background: var(--panel);
-    position: sticky;
-    top: 0;
-    z-index: 2;
+    display: flex; align-items: baseline; gap: 16px;
+    padding: 16px 24px; border-bottom: 1px solid var(--border);
+    background: var(--panel); position: sticky; top: 0; z-index: 2;
   }
   header h1 { font-size: 16px; margin: 0; letter-spacing: 0.5px; }
   header .meta { color: var(--muted); font-size: 12px; }
   main { padding: 24px; max-width: 1200px; margin: 0 auto; }
   h2 {
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    color: var(--muted);
-    margin: 28px 0 12px;
+    font-size: 13px; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--muted); margin: 28px 0 12px;
   }
   h2:first-child { margin-top: 0; }
-  .hosts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .hosts, .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
   .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 16px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px;
   }
   .card .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .card .name { font-weight: 600; }
@@ -94,7 +83,31 @@ _DASHBOARD_HTML = """<!DOCTYPE html>
   .badge.ok { color: var(--ok); border-color: #2c4a37; }
   .badge.warn { color: var(--warn); border-color: #4a3d1f; }
   .badge.err { color: var(--err); border-color: #4a2626; }
+  .badge.pending { color: var(--accent); border-color: #1f3a5f; }
   .alert { color: var(--warn); font-size: 12px; margin-top: 8px; }
+  .btn {
+    display: inline-block; padding: 4px 10px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--panel-2);
+    color: var(--text); font-size: 11px; cursor: pointer;
+    text-decoration: none; transition: background .15s;
+  }
+  .btn:hover { background: var(--border); }
+  .btn.accent { border-color: var(--accent); color: var(--accent); }
+  .btn.accent:hover { background: #1f3a5f; }
+  .btn.ok { border-color: var(--ok); color: var(--ok); }
+  .btn.ok:hover { background: #2c4a37; }
+  .btn.warn { border-color: var(--warn); color: var(--warn); }
+  .btn.warn:hover { background: #4a3d1f; }
+  .app-list { font-size: 11px; color: var(--muted); margin-top: 8px; }
+  .app-list span { color: var(--text); }
+  .add-form { display: none; margin-top: 12px; padding: 12px; background: var(--panel-2); border-radius: 8px; }
+  .add-form input, .add-form select {
+    width: 100%; padding: 6px 8px; margin-bottom: 6px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); font: inherit;
+  }
+  .add-form ::placeholder { color: var(--muted); }
+  .add-form .btn { margin-top: 6px; }
   table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
   th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 13px; white-space: nowrap; }
   th { color: var(--muted); font-weight: 500; background: var(--panel-2); }
@@ -106,16 +119,38 @@ _DASHBOARD_HTML = """<!DOCTYPE html>
   .empty { color: var(--muted); padding: 16px; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--ok); }
   .dot.stale { background: var(--warn); }
+  .step-bar {
+    height: 4px; border-radius: 2px; background: var(--panel-2);
+    margin-top: 8px; overflow: hidden;
+  }
+  .step-bar > span { display: block; height: 100%; background: var(--accent); transition: width .3s ease; }
 </style>
 </head>
 <body>
 <header>
-  <h1>omp-fleet swarm</h1>
-  <span class="meta" id="meta">connecting…</span>
+  <h1>omm-fleet swarm</h1>
+  <span class="meta" id="meta">connecting\u2026</span>
 </header>
 <main>
+  <h2>Devices</h2>
+  <div style="margin-bottom:12px">
+    <button class="btn accent" onclick="toggleAddForm()">+ Add Device</button>
+  </div>
+  <div class="add-form" id="addForm">
+    <input type="text" id="devName" placeholder="Device name (e.g. raspberry-pi)">
+    <input type="text" id="devSSH" placeholder="SSH destination (e.g. user@192.168.1.100)">
+    <div style="display:flex;gap:8px">
+      <input type="number" id="devPort" placeholder="SSH port" value="22" style="flex:1">
+      <input type="number" id="devMax" placeholder="Max sessions" value="3" style="flex:1">
+    </div>
+    <input type="text" id="devOmp" placeholder="omp binary path (empty = auto-detect)">
+    <button class="btn ok" onclick="addDevice()">Add &amp; Discover</button>
+    <button class="btn" onclick="toggleAddForm()">Cancel</button>
+  </div>
+  <div class="devices" id="devices"><div class="empty">Loading\u2026</div></div>
+
   <h2>Hosts</h2>
-  <div class="hosts" id="hosts"><div class="empty">Loading…</div></div>
+  <div class="hosts" id="hosts"><div class="empty">Loading\u2026</div></div>
 
   <h2>Active sessions</h2>
   <div id="active"></div>
@@ -138,35 +173,123 @@ function statusClass(s) {
   return "";
 }
 
+function toggleAddForm() {
+  var f = document.getElementById("addForm");
+  f.style.display = f.style.display === "block" ? "none" : "block";
+}
+
+async function addDevice() {
+  var name = document.getElementById("devName").value.trim();
+  var ssh = document.getElementById("devSSH").value.trim();
+  if (!name || !ssh) { alert("Device name and SSH destination are required."); return; }
+  var port = parseInt(document.getElementById("devPort").value) || 22;
+  var max = parseInt(document.getElementById("devMax").value) || 3;
+  var omp = document.getElementById("devOmp").value.trim();
+
+  try {
+    var r = await fetch("/api/devices/add", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        name: name, ssh_host: ssh, ssh_port: port,
+        max_sessions: max, omp_binary: omp || undefined,
+        labels: {}
+      })
+    });
+    var data = await r.json();
+    if (r.ok) {
+      toggleAddForm();
+      // Clear form
+      document.getElementById("devName").value = "";
+      document.getElementById("devSSH").value = "";
+      refresh(); // immediate refresh
+      // Auto-trigger sync
+      syncDevice(name);
+    } else {
+      alert("Error: " + (data.error || "unknown"));
+    }
+  } catch(e) { alert("Network error: " + e.message); }
+}
+
+async function syncDevice(name) {
+  try {
+    var r = await fetch("/api/devices/" + encodeURIComponent(name) + "/sync", { method: "POST" });
+    var data = await r.json();
+    console.log("Sync started:", data.message);
+    refresh();
+  } catch(e) { console.error("Sync error:", e); }
+}
+
+function provisionBadge(d) {
+  switch(d.status) {
+    case "ready": return '<span class="badge ok">ready</span>';
+    case "provisioning": return '<span class="badge pending">' + esc(d.step || "provisioning") + '</span>';
+    case "error": return '<span class="badge err">error</span>';
+    default: return '<span class="badge warn">new</span>';
+  }
+}
+
+function renderDevices(devices) {
+  var el = document.getElementById("devices");
+  if (!devices || !devices.length) { 
+    el.innerHTML = '<div class="empty">No devices configured. Click &quot;+ Add Device&quot; to add one.</div>'; 
+    return; 
+  }
+  el.innerHTML = devices.map(function(d) {
+    var pct = d.total_steps ? Math.round(d.step_index / d.total_steps * 100) : 0;
+    var stepBar = d.status === "ready" ? "" :
+      '<div class="step-bar"><span style="width:' + pct + '%"></span></div>';
+    var apps = Object.entries(d.installed_apps || {}).map(function(e) {
+      return '<span>' + esc(e[0]) + ':' + esc(e[1].substring(0,24)) + '</span>';
+    }).join(" ");
+    var auth = d.ssh_key_auth ? '<span style="color:var(--ok)">\u2713 ssh key</span>' : '<span style="color:var(--err)">\u2717 ssh key</span>';
+    var omp_cfg = d.omp_config_synced ? '<span style="color:var(--ok)">\u2713 cfg</span>' : '<span style="color:var(--err)">\u2717 cfg</span>';
+    var btns = d.status === "ready"
+      ? '<button class="btn ok" onclick="syncDevice(\'' + esc(d.name) + '\')">Resync</button>'
+      : '<button class="btn accent" onclick="syncDevice(\'' + esc(d.name) + '\')">Provision</button>';
+    var errors = (d.errors && d.errors.length) ? 
+      '<div class="alert">' + d.errors.map(function(e) { return esc(typeof e === "string" ? e : e.message || "").substring(0,80); }).join("<br>") + '</div>' : '';
+    return '<div class="card">'
+      + '<div class="row"><span class="name">' + esc(d.name) + '</span>' + provisionBadge(d) + '</div>'
+      + '<div class="sub">' + esc(d.transport) + ' \u00b7 ' + esc(d.ssh_host) + '</div>'
+      + stepBar
+      + '<div class="app-list">' + auth + ' ' + omp_cfg + '</div>'
+      + '<div class="app-list">Apps: ' + (apps || '<span style="color:var(--muted)">unknown</span>') + '</div>'
+      + errors
+      + '<div style="margin-top:8px">' + btns + '</div>'
+      + '</div>';
+  }).join("");
+}
+
 function renderHosts(hosts) {
-  const el = document.getElementById("hosts");
+  var el = document.getElementById("hosts");
   if (!hosts.length) { el.innerHTML = '<div class="empty">No hosts configured.</div>'; return; }
-  el.innerHTML = hosts.map(h => {
-    const pct = Math.max(0, Math.min(100, Number(h.load_pct) || 0));
-    const cls = pct >= 100 ? "full" : pct >= 75 ? "high" : "";
-    const stale = h.alert ? '<span class="badge warn">stale</span>'
+  el.innerHTML = hosts.map(function(h) {
+    var pct = Math.max(0, Math.min(100, Number(h.load_pct) || 0));
+    var cls = pct >= 100 ? "full" : pct >= 75 ? "high" : "";
+    var stale = h.alert ? '<span class="badge warn">stale</span>'
                           : '<span class="badge ok">online</span>';
-    const alert = h.alert ? '<div class="alert">⚠ last seen ' + esc(h.last_seen_human || "unknown") + '</div>' : '';
+    var alertHtml = h.alert ? '<div class="alert">\u26a0 last seen ' + esc(h.last_seen_human || "unknown") + '</div>' : '';
     return '<div class="card">'
       + '<div class="row"><span class="name">' + esc(h.name) + '</span>' + stale + '</div>'
-      + '<div class="sub">' + esc(h.transport) + ' · ' + (h.sessions || 0) + '/' + (h.max_sessions || 0) + ' sessions</div>'
+      + '<div class="sub">' + esc(h.transport) + ' \u00b7 ' + (h.sessions || 0) + '/' + (h.max_sessions || 0) + ' sessions</div>'
       + '<div class="bar ' + cls + '"><span style="width:' + pct + '%"></span></div>'
-      + alert
+      + alertHtml
       + '</div>';
   }).join("");
 }
 
 function renderSessions(targetId, sessions, emptyText) {
-  const el = document.getElementById(targetId);
+  var el = document.getElementById(targetId);
   if (!sessions.length) { el.innerHTML = '<div class="empty">' + esc(emptyText) + '</div>'; return; }
-  const rows = sessions.map(s => '<tr>'
+  var rows = sessions.map(function(s) { return '<tr>'
     + '<td>' + esc(s.name || s.id) + '</td>'
     + '<td>' + esc(s.host_name) + '</td>'
     + '<td>' + esc(s.role) + '</td>'
     + '<td><span class="status ' + statusClass(s.status) + '">' + esc(s.status) + '</span></td>'
     + '<td>' + esc(s.started_at || "") + '</td>'
     + '<td>' + esc(s.ended_at || "") + '</td>'
-    + '</tr>').join("");
+    + '</tr>'; }).join("");
   el.innerHTML = '<table><thead><tr>'
     + '<th>Name</th><th>Host</th><th>Role</th><th>Status</th><th>Started</th><th>Ended</th>'
     + '</tr></thead><tbody>' + rows + '</tbody></table>';
@@ -174,15 +297,23 @@ function renderSessions(targetId, sessions, emptyText) {
 
 async function refresh() {
   try {
-    const res = await fetch("/api/status", { cache: "no-store" });
-    const data = await res.json();
+    var [statusRes, devRes] = await Promise.all([
+      fetch("/api/status", { cache: "no-store" }),
+      fetch("/api/devices", { cache: "no-store" }).catch(function() { return null; })
+    ]);
+    var data = await statusRes.json();
     renderHosts(data.hosts || []);
     renderSessions("active", data.active_sessions || [], "No active sessions.");
     renderSessions("history", data.sessions || [], "No session history.");
     document.getElementById("meta").textContent =
       "updated " + new Date(data.timestamp).toLocaleTimeString();
+
+    if (devRes && devRes.ok) {
+      var devData = await devRes.json();
+      renderDevices(devData.devices || []);
+    }
   } catch (err) {
-    document.getElementById("meta").textContent = "disconnected — retrying…";
+    document.getElementById("meta").textContent = "disconnected \u2014 retrying\u2026";
   }
 }
 
@@ -304,6 +435,14 @@ class DashboardServer:
             limit = _int_arg(query, "limit", 50)
             body = json.dumps(self.status(limit=limit), default=str).encode("utf-8")
             self._send(handler, 200, "application/json", body)
+        elif path == "/api/devices":
+            self._handle_get_devices(handler)
+        elif path.startswith("/api/devices/"):
+            name_rest = unquote(path[len("/api/devices/"):])
+            if "/" in name_rest:
+                self._send(handler, 404, "text/plain; charset=utf-8", b"not found")
+                return
+            self._handle_get_device(handler, name_rest)
         elif path.startswith("/brain/context/"):
             self._handle_get_context(handler, unquote(path[len("/brain/context/"):]))
         elif path == "/brain/goal":
@@ -368,6 +507,11 @@ class DashboardServer:
             self._handle_brain_register(handler)
         elif path == "/brain/report":
             self._handle_brain_report(handler)
+        elif path == "/api/devices/add":
+            self._handle_device_add(handler)
+        elif path.startswith("/api/devices/") and path.endswith("/sync"):
+            name = unquote(path[len("/api/devices/"):-len("/sync")])
+            self._handle_device_sync(handler, name)
         else:
             self._send(handler, 404, "text/plain; charset=utf-8", b"not found")
 
@@ -456,6 +600,179 @@ class DashboardServer:
             self._send_json(handler, 500, {"error": "report failed"})
             return
         self._send_json(handler, 200, {"status": "ok", "artifact_id": artifact_id})
+
+    # ── Device management handlers ─────────────────────────
+
+    def _handle_get_devices(self, handler: BaseHTTPRequestHandler) -> None:
+        """List all devices with provisioning state."""
+        db = self._db()
+        if db is None:
+            self._send_json(handler, 500, {"error": "database unavailable"})
+            return
+        try:
+            devices = db.list_provisions()
+            # Merge with host info
+            hosts = {h["name"]: h for h in db.get_hosts()}
+            result = []
+            for d in devices:
+                h = hosts.get(d["host_name"], {})
+                result.append({
+                    "name": d["host_name"],
+                    "status": d["status"],
+                    "step": d["step"],
+                    "step_index": d["step_index"],
+                    "total_steps": d["total_steps"],
+                    "installed_apps": d["installed_apps"],
+                    "ssh_key_auth": d["ssh_key_auth"] == 1,
+                    "omp_config_synced": d["omp_config_synced"],
+                    "errors": d["provision_errors"],
+                    "first_seen_at": d["first_seen_at"],
+                    "created_at": d["created_at"],
+                    "transport": h.get("transport", "unknown"),
+                    "ssh_host": h.get("ssh_host", ""),
+                    "max_sessions": h.get("max_sessions", 0),
+                })
+            self._send_json(handler, 200, {"devices": result})
+        finally:
+            db.close()
+
+    def _handle_get_device(self, handler: BaseHTTPRequestHandler, name: str) -> None:
+        """Get single device provisioning state."""
+        db = self._db()
+        if db is None:
+            self._send_json(handler, 500, {"error": "database unavailable"})
+            return
+        try:
+            d = db.get_provision(name)
+            if d is None:
+                self._send_json(handler, 404, {"error": f"device not found: {name}"})
+                return
+            host = db.get_host(name) or {}
+            self._send_json(handler, 200, {
+                "name": d["host_name"],
+                "status": d["status"],
+                "step": d["step"],
+                "step_index": d["step_index"],
+                "total_steps": d["total_steps"],
+                "installed_apps": d["installed_apps"],
+                "ssh_key_auth": d["ssh_key_auth"] == 1,
+                "omp_config_synced": d["omp_config_synced"],
+                "errors": d["provision_errors"],
+                "first_seen_at": d["first_seen_at"],
+                "created_at": d["created_at"],
+                "transport": host.get("transport", "unknown"),
+                "ssh_host": host.get("ssh_host", ""),
+                "max_sessions": host.get("max_sessions", 0),
+            })
+        finally:
+            db.close()
+
+    def _handle_device_add(self, handler: BaseHTTPRequestHandler) -> None:
+        """Add a new device to the fleet."""
+        payload = self._read_json(handler)
+        if payload is None:
+            self._send_json(handler, 400, {"error": "invalid JSON body"})
+            return
+
+        name = payload.get("name", "").strip()
+        if not name:
+            self._send_json(handler, 400, {"error": "name required"})
+            return
+
+        ssh_host = payload.get("ssh_host", payload.get("ssh", "")).strip()
+        if not ssh_host:
+            self._send_json(handler, 400, {"error": "ssh_host or ssh required"})
+            return
+
+        ssh_port = int(payload.get("ssh_port", 22))
+        max_sessions = int(payload.get("max_sessions", 3))
+        labels = payload.get("labels", {})
+        omp_binary = payload.get("omp_binary", "omp")
+        sessions_dir = payload.get("sessions_dir", "/tmp/omp-fleet-sessions")
+
+        db = self._db()
+        if db is None:
+            self._send_json(handler, 500, {"error": "database unavailable"})
+            return
+        try:
+            db.add_host(
+                name=name,
+                transport="ssh",
+                ssh_host=ssh_host,
+                ssh_port=ssh_port,
+                max_sessions=max_sessions,
+                labels=labels,
+                omp_binary=omp_binary,
+                sessions_dir=sessions_dir,
+            )
+            db.init_provision(name)
+            # Also update in-memory fleet config
+            self.fleet.config.hosts[name] = type(list(self.fleet.config.hosts.values())[0])(
+                name=name,
+                transport="ssh",
+                ssh_host=ssh_host,
+                ssh_port=ssh_port,
+                max_sessions=max_sessions,
+                labels=labels,
+                omp_binary=omp_binary,
+                sessions_dir=sessions_dir,
+            ) if self.fleet.config.hosts else None
+
+            self._send_json(handler, 201, {
+                "status": "added",
+                "name": name,
+                "message": f"Device '{name}' added. Run sync to provision.",
+            })
+        finally:
+            db.close()
+
+    def _handle_device_sync(self, handler: BaseHTTPRequestHandler, name: str) -> None:
+        """Trigger provisioning/sync for a device."""
+        # Check host exists
+        host = self.fleet.config.hosts.get(name)
+        if host is None:
+            self._send_json(handler, 404, {"error": f"host not found: {name}"})
+            return
+
+        self._send_json(handler, 202, {
+            "status": "provisioning",
+            "name": name,
+            "message": f"Provisioning started for '{name}'. Monitor /api/devices/{name} for progress.",
+        })
+
+        # Fire-and-forget: run provisioning in background
+        import asyncio
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+
+        async def _do_provision():
+            from .provisioner import provision_host
+            from .swarm_db import SwarmDB
+
+            db_path = getattr(self.fleet.config, "swarm_db_path", None)
+            if db_path:
+                db = SwarmDB(db_path)
+                db.init()
+                try:
+                    result = await provision_host(
+                        host, db,
+                        on_step=lambda key, st, detail: logger.info(
+                            "provision %s: %s → %s (%s)", name, key, st, detail
+                        ),
+                    )
+                    logger.info("Provision result for %s: %s", name, result.status)
+                finally:
+                    db.close()
+
+        # Launch in a background thread since dashboard runs sync
+        import threading
+        threading.Thread(
+            target=lambda: asyncio.run(_do_provision()),
+            name=f"provision-{name}",
+            daemon=True,
+        ).start()
 
     def _brain_or_error(self, handler: BaseHTTPRequestHandler) -> EmpireBrain | None:
         if self.brain is None:

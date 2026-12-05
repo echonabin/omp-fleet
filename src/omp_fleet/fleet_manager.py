@@ -84,6 +84,20 @@ class FleetManager:
                 "Could not load hosts from swarm DB %s", db_path, exc_info=True
             )
 
+    def _get_db(self):
+        """Open a fresh SwarmDB connection, or return None if unavailable."""
+        db_path = getattr(self.config, "swarm_db_path", None)
+        if not db_path:
+            return None
+        try:
+            from .swarm_db import SwarmDB
+            db = SwarmDB(db_path)
+            db.init()
+            return db
+        except Exception:
+            logger.debug("Could not open swarm DB", exc_info=True)
+            return None
+
     # ── Host routing ───────────────────────────────────────
 
     def _pick_host(
@@ -272,6 +286,33 @@ class FleetManager:
             self._host_sessions.setdefault(target_host.name, set()).add(name)
 
         try:
+            # Pre-flight: check provisioning for remote hosts
+            if target_host.transport == "ssh":
+                from .provisioner import quick_provision_check
+                db = self._get_db()
+                try:
+                    if db:
+                        prov_state = await quick_provision_check(target_host, db)
+                        if prov_state.status == "new":
+                            logger.warning(
+                                "Host %s is not provisioned. Trigger sync from dashboard.",
+                                target_host.name,
+                            )
+                            return SpawnResult(
+                                session_name=name,
+                                session_id="",
+                                status="error",
+                                error=(
+                                    f"Device '{target_host.name}' is not provisioned. "
+                                    "Visit the dashboard to set up this device."
+                                ),
+                            )
+                except Exception as e:
+                    logger.debug("Provision check skipped for %s: %s", target_host.name, e)
+                finally:
+                    if db:
+                        db.close()
+
             await session.start()
 
             # Inject role system prompt as first message if we have one

@@ -69,6 +69,23 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS idx_sessions_host ON sessions(host_name);
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
+
+CREATE TABLE IF NOT EXISTS device_provision (
+    host_name      TEXT PRIMARY KEY REFERENCES hosts(name) ON DELETE CASCADE,
+    status         TEXT    NOT NULL DEFAULT 'new',
+    step           TEXT    NOT NULL DEFAULT '',
+    step_index     INTEGER NOT NULL DEFAULT 0,
+    total_steps    INTEGER NOT NULL DEFAULT 7,
+    installed_apps TEXT    NOT NULL DEFAULT '{}',
+    ssh_key_auth   INTEGER NOT NULL DEFAULT 0,
+    omp_config_synced INTEGER NOT NULL DEFAULT 0,
+    last_provision_at TEXT,
+    provision_errors  TEXT    NOT NULL DEFAULT '[]',
+    first_seen_at  TEXT,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_provision_status ON device_provision(status);
 """
 
 
@@ -295,3 +312,128 @@ class SwarmDB:
 
     def close(self) -> None:
         """Provided for symmetry; connections are per-call and already closed."""
+
+    # ── device provisioning ────────────────────────────────
+
+    def init_provision(self, host_name: str) -> None:
+        """Create a device_provision row if none exists (first-seen)."""
+        with closing(self._connect()) as conn:
+            existing = conn.execute(
+                "SELECT 1 FROM device_provision WHERE host_name = ?", (host_name,)
+            ).fetchone()
+            if not existing:
+                now = _utcnow()
+                conn.execute(
+                    """INSERT INTO device_provision
+                       (host_name, status, step, step_index, total_steps, first_seen_at)
+                       VALUES (?, 'new', 'ssh_connectivity', 0, 7, ?)""",
+                    (host_name, now),
+                )
+                conn.commit()
+
+    def get_provision(self, host_name: str) -> dict[str, Any] | None:
+        """Return provisioning state for a host."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM device_provision WHERE host_name = ?", (host_name,)
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "host_name": row["host_name"],
+            "status": row["status"],
+            "step": row["step"],
+            "step_index": row["step_index"],
+            "total_steps": row["total_steps"],
+            "installed_apps": _parse_labels(row["installed_apps"]),
+            "ssh_key_auth": row["ssh_key_auth"],
+            "omp_config_synced": bool(row["omp_config_synced"]),
+            "last_provision_at": row["last_provision_at"],
+            "provision_errors": json.loads(row["provision_errors"] or "[]"),
+            "first_seen_at": row["first_seen_at"],
+            "created_at": row["created_at"],
+        }
+
+    def list_provisions(self) -> list[dict[str, Any]]:
+        """Return provisioning state for all hosts."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM device_provision ORDER BY created_at"
+            ).fetchall()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            result.append({
+                "host_name": row["host_name"],
+                "status": row["status"],
+                "step": row["step"],
+                "step_index": row["step_index"],
+                "total_steps": row["total_steps"],
+                "installed_apps": _parse_labels(row["installed_apps"]),
+                "ssh_key_auth": row["ssh_key_auth"],
+                "omp_config_synced": bool(row["omp_config_synced"]),
+                "last_provision_at": row["last_provision_at"],
+                "provision_errors": json.loads(row["provision_errors"] or "[]"),
+                "first_seen_at": row["first_seen_at"],
+                "created_at": row["created_at"],
+            })
+        return result
+
+    def update_provision(
+        self,
+        host_name: str,
+        *,
+        status: str | None = None,
+        step: str | None = None,
+        step_index: int | None = None,
+        total_steps: int | None = None,
+        installed_apps: dict[str, str] | None = None,
+        ssh_key_auth: int | None = None,
+        omp_config_synced: bool | None = None,
+        add_error: str | None = None,
+    ) -> None:
+        """Update provisioning state for a host."""
+        with closing(self._connect()) as conn:
+            now = _utcnow()
+            # Fetch current values for fields we might only partially update
+            row = conn.execute(
+                "SELECT * FROM device_provision WHERE host_name = ?", (host_name,)
+            ).fetchone()
+            if row is None:
+                return
+
+            new_status = status if status is not None else row["status"]
+            new_step = step if step is not None else row["step"]
+            new_step_index = step_index if step_index is not None else row["step_index"]
+            new_total = total_steps if total_steps is not None else row["total_steps"]
+            new_ssh = ssh_key_auth if ssh_key_auth is not None else row["ssh_key_auth"]
+            new_omp = (1 if omp_config_synced else 0) if omp_config_synced is not None else row["omp_config_synced"]
+
+            apps_json = row["installed_apps"]
+            if installed_apps is not None:
+                apps_json = json.dumps(installed_apps)
+
+            errors = json.loads(row["provision_errors"] or "[]")
+            if add_error:
+                errors.append({"at": now, "message": add_error})
+
+            conn.execute(
+                """UPDATE device_provision SET
+                   status=?, step=?, step_index=?, total_steps=?,
+                   installed_apps=?, ssh_key_auth=?, omp_config_synced=?,
+                   last_provision_at=?, provision_errors=?
+                   WHERE host_name=?""",
+                (
+                    new_status, new_step, new_step_index, new_total,
+                    apps_json, new_ssh, new_omp,
+                    now, json.dumps(errors), host_name,
+                ),
+            )
+            conn.commit()
+
+    def delete_provision(self, host_name: str) -> None:
+        """Remove provisioning state for a host."""
+        with closing(self._connect()) as conn:
+            conn.execute(
+                "DELETE FROM device_provision WHERE host_name = ?", (host_name,)
+            )
+            conn.commit()
