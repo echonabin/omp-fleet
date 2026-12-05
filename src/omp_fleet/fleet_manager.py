@@ -48,6 +48,7 @@ class FleetManager:
         # swarm SQLite registry (DB entries win on name collisions). Falls
         # back to a single local host when nothing is configured.
         self._load_db_hosts(config)
+        self._sync_hosts_to_db(config)  # ensure fleet.yaml hosts exist in DB
         self._hosts: dict[str, HostConfig] = (
             dict(config.hosts)
             if config.hosts
@@ -79,10 +80,36 @@ class FleetManager:
             db = SwarmDB(db_path)
             db.init()
             config.load_from_db(db)
+            db.close()
         except Exception:  # noqa: BLE001 — never let a bad DB block startup
             logger.warning(
                 "Could not load hosts from swarm DB %s", db_path, exc_info=True
             )
+
+    @staticmethod
+    def _sync_hosts_to_db(config: FleetConfig) -> None:
+        """Ensure all fleet.yaml hosts exist in the SQLite registry."""
+        db_path = getattr(config, "swarm_db_path", None)
+        if not db_path:
+            return
+        try:
+            from .swarm_db import SwarmDB
+            db = SwarmDB(db_path)
+            db.init()
+            for name, host in config.hosts.items():
+                db.add_host(
+                    name=name,
+                    transport=host.transport,
+                    ssh_host=host.ssh_host,
+                    ssh_port=host.ssh_port,
+                    max_sessions=host.max_sessions,
+                    labels=host.labels or {},
+                    omp_binary=host.omp_binary,
+                    sessions_dir=host.sessions_dir,
+                )
+            db.close()
+        except Exception:
+            logger.warning("Could not sync hosts to DB", exc_info=True)
 
     def _get_db(self):
         """Open a fresh SwarmDB connection, or return None if unavailable."""
@@ -649,15 +676,45 @@ class FleetManager:
             self._health_task = asyncio.create_task(self._health_loop())
 
     async def _health_loop(self) -> None:
-        """Periodically check session health and restart dead ones."""
+        """Periodically check session health and ping remote hosts."""
         while True:
             await asyncio.sleep(self._health_interval)
+
+            # ── Ping remote hosts ──────────────────────────
+            db = self._get_db()
+            try:
+                for host in self.config.hosts.values():
+                    if host.transport != "ssh":
+                        continue
+                    try:
+                        ssh_target = f"{host.ssh_host} -p {host.ssh_port}" if host.ssh_port != 22 else host.ssh_host
+                        proc = await asyncio.create_subprocess_exec(
+                            "ssh", "-T",
+                            "-o", "ConnectTimeout=5",
+                            "-o", "StrictHostKeyChecking=accept-new",
+                            *ssh_target.split(),
+                            "echo", "swarm-ok",
+                            stdout=asyncio.subprocess.PIPE,
+                            stderr=asyncio.subprocess.PIPE,
+                        )
+                        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10.0)
+                        if proc.returncode == 0 and b"swarm-ok" in stdout:
+                            if db:
+                                db.mark_seen(host.name)
+                                logger.debug("Health ping: %s ok", host.name)
+                    except asyncio.TimeoutError:
+                        logger.debug("Health ping: %s timed out", host.name)
+                    except Exception:
+                        logger.debug("Health ping: %s unreachable", host.name, exc_info=True)
+            finally:
+                if db:
+                    db.close()
+
+            # ── Session health ────────────────────────────
             async with self._lock:
                 for name, session in list(self._sessions.items()):
                     if session.info.status == "killed":
                         continue
-
-                    # Check if process is alive
                     if session.rpc and not session.rpc.is_running:
                         logger.warning("Session %s process died, attempting restart", name)
                         await self._restart_session(name)

@@ -46,9 +46,16 @@ class McpServer:
     async def run(self) -> None:
         """Run the MCP server main loop on stdin/stdout."""
         self._running = True
-        reader = asyncio.StreamReader()
-        protocol = asyncio.StreamReaderProtocol(reader)
-        await asyncio.get_event_loop().connect_read_pipe(lambda: protocol, sys.stdin)
+
+        # Try to connect stdin. If it fails (e.g. /dev/null), exit gracefully.
+        try:
+            reader = asyncio.StreamReader()
+            protocol = asyncio.StreamReaderProtocol(reader)
+            await asyncio.get_event_loop().connect_read_pipe(lambda: protocol, sys.stdin)
+        except Exception:
+            logger.debug("stdin not available — MCP server exiting")
+            self._running = False
+            return
 
         w_transport, w_protocol = await asyncio.get_event_loop().connect_write_pipe(
             lambda: asyncio.streams.FlowControlMixin(loop=asyncio.get_event_loop()),
@@ -60,12 +67,20 @@ class McpServer:
 
         buffer = b""
         max_buffer = 1_048_576  # 1 MiB cap
+        consecutive_timeouts = 0
+        max_consecutive_timeouts = 5  # After 5 timeouts (~0.5s), assume stdin is dead
 
         while self._running:
             try:
                 data = await asyncio.wait_for(reader.read(4096), timeout=0.1)
             except asyncio.TimeoutError:
+                consecutive_timeouts += 1
+                if consecutive_timeouts >= max_consecutive_timeouts:
+                    logger.debug("stdin idle for %d cycles — exiting MCP server", max_consecutive_timeouts)
+                    break
                 continue
+
+            consecutive_timeouts = 0
 
             if not data:
                 break

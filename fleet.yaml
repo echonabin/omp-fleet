@@ -110,13 +110,6 @@ hosts:
     labels:
       os: linux
       role: general
-  llm-studio:
-    transport: ssh
-    ssh: llm-studio
-    max_sessions: 2
-    labels:
-      os: mac
-      role: general
   local:
     transport: local
     max_sessions: 4

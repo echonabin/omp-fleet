@@ -65,8 +65,33 @@ def main() -> None:
         fleet.start_health_monitor()
         if dashboard is not None:
             await dashboard.start(dashboard_port)
+
+        # Detect whether stdin is a pipe (MCP stdio mode from omp)
+        # or not (standalone dashboard with /dev/null or tty).
         try:
-            await server.run()
+            import stat
+            stdin_mode = os.fstat(sys.stdin.fileno()).st_mode
+            is_pipe = stat.S_ISFIFO(stdin_mode)
+        except (OSError, AttributeError):
+            is_pipe = False
+
+        if is_pipe:
+            logging.info("stdin is a pipe — running MCP server")
+            try:
+                await server.run()
+            except Exception:
+                logging.exception("MCP server crashed")
+        else:
+            logging.info("stdin is not a pipe — dashboard-only mode")
+
+        # Dashboard-only fallback: keep event loop alive for HTTP + health checks.
+        # When running as MCP under omp, server.run() blocks forever.
+        logging.info("Serving dashboard on port %d", dashboard_port)
+        try:
+            while True:
+                await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            pass
         finally:
             logging.info("Shutting down fleet...")
             if dashboard is not None:
