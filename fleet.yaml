@@ -20,11 +20,11 @@ models:
     thinking: high
   worker:
     provider: openrouter
-    model: deepseek/deepseek-4.1-flash-1017
+    model: deepseek/deepseek-v4.1-flash
     thinking: medium
   fast:
     provider: openrouter
-    model: deepseek/deepseek-4.1-flash-1017
+    model: deepseek/deepseek-v4.1-flash
     thinking: low
 
 # Role definitions
@@ -104,6 +104,8 @@ hosts:
   echo-c1:
     transport: ssh
     ssh: echo-c1@192.168.1.86
+    omp_binary: /home/echo-c1/.local/bin/omp
+    sessions_dir: /tmp/omp-fleet-sessions
     max_sessions: 3
     labels:
       os: linux

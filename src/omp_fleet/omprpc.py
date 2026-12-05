@@ -213,9 +213,11 @@ class OmpRpcClient:
 
     # ── Commands ────────────────────────────────────────────
 
-    async def open_session(self, session_id: str | None = None, provider: str | None = None, model_id: str | None = None) -> RpcResponse:
+    async def open_session(self, session_dir: str | None = None, session_id: str | None = None, provider: str | None = None, model_id: str | None = None) -> RpcResponse:
         """Open or create a session in the session directory."""
         payload: dict[str, Any] = {}
+        if session_dir:
+            payload["sessionDir"] = session_dir
         if session_id:
             payload["sessionId"] = session_id
         if provider and model_id:
@@ -550,7 +552,7 @@ class SshRpcClient(OmpRpcClient):
         """Build the argv for the SSH session running remote omp."""
         if resume:
             raise ValueError("SSH transport does not support resume")
-        args = [
+        return [
             "ssh",
             "-T",
             "-p", str(self.host_config.ssh_port),
@@ -560,8 +562,6 @@ class SshRpcClient(OmpRpcClient):
             "--session-dir", self.remote_session_dir,
             "--no-ui",
         ]
-        args.extend(self.extra_args)
-        return args
 
     async def _spawn_process(self, args: list[str]) -> Process:
         """Spawn the SSH subprocess (no process group — ssh cleans up)."""

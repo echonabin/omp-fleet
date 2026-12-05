@@ -113,7 +113,9 @@ class ManagedSession:
         await self.rpc.start(resume=None)
 
         # Open session with model
+        session_dir_param = str(self.session_path) if self.host_config and self.host_config.transport == 'ssh' else None
         resp = await self.rpc.open_session(
+            session_dir=session_dir_param,
             provider=self.model.provider,
             model_id=self.model.model,
         )
